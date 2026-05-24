@@ -1,0 +1,9 @@
+name: metric-tree-cpp
+channels:
+  - conda-forge
+dependencies:
+  - python>=3.10,<3.13
+  - jupyterlab
+  - pandas
+  - matplotlib
+  - pip

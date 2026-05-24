@@ -1,0 +1,18 @@
+set(PYBIND11_FINDPYTHON ON)
+find_package(Python3 COMPONENTS Interpreter Development.Module QUIET)
+find_package(pybind11 CONFIG QUIET)
+
+if(Python3_FOUND AND pybind11_FOUND)
+  foreach(include_dir IN LISTS Python3_INCLUDE_DIRS)
+    if(NOT EXISTS "${include_dir}")
+      message(WARNING "Python include directory does not exist (${include_dir}); skipping Python bindings")
+      return()
+    endif()
+  endforeach()
+
+  pybind11_add_module(mtree_cpp bindings.cpp)
+  target_link_libraries(mtree_cpp PRIVATE mtree_core)
+  target_include_directories(mtree_cpp PRIVATE ${CMAKE_SOURCE_DIR}/include)
+else()
+  message(WARNING "pybind11 or Python development headers not found; skipping Python bindings")
+endif()

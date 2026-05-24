@@ -1,0 +1,84 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 24,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "default",
+      "displayName": "Default (Unix Makefiles)",
+      "generator": "Unix Makefiles",
+      "binaryDir": "${sourceDir}/build/default",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "BUILD_TESTS": "ON",
+        "BUILD_BENCHMARKS": "ON",
+        "BUILD_PYTHON_BINDINGS": "ON"
+      }
+    },
+    {
+      "name": "macos-llvm",
+      "displayName": "macOS LLVM (Homebrew)",
+      "generator": "Unix Makefiles",
+      "binaryDir": "${sourceDir}/build/macos-llvm",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "CMAKE_CXX_COMPILER": "/opt/homebrew/opt/llvm/bin/clang++",
+        "BUILD_TESTS": "ON",
+        "BUILD_BENCHMARKS": "ON",
+        "BUILD_PYTHON_BINDINGS": "ON"
+      }
+    },
+    {
+      "name": "ci-smoke",
+      "displayName": "CI Smoke",
+      "generator": "Unix Makefiles",
+      "binaryDir": "${sourceDir}/build/ci-smoke",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "BUILD_TESTS": "ON",
+        "BUILD_BENCHMARKS": "ON",
+        "BUILD_PYTHON_BINDINGS": "OFF"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "default",
+      "configurePreset": "default"
+    },
+    {
+      "name": "macos-llvm",
+      "configurePreset": "macos-llvm"
+    },
+    {
+      "name": "ci-smoke",
+      "configurePreset": "ci-smoke"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "default",
+      "configurePreset": "default",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "macos-llvm",
+      "configurePreset": "macos-llvm",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "ci-smoke",
+      "configurePreset": "ci-smoke",
+      "output": {
+        "outputOnFailure": true
+      }
+    }
+  ]
+}
