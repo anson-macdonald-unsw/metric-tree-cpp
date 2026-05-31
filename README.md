@@ -1,13 +1,6 @@
 # metric-tree-cpp
 
-High-performance C++ project for building metric trees (VP-tree, KD-tree), constructing hierarchical sparse interaction matrices, and exporting reproducible artifacts for Python notebook analysis.
-
-This repository is the C++ implementation track for your existing Python pipeline in `MT-SVGD/src/tree` and `MT-SVGD/src/svgd`, with a focus on:
-
-- parity with current semantics,
-- testability and reproducibility,
-- rigorous benchmark methodology,
-- notebook-friendly outputs (CSV + JSON metadata).
+C++ project for building metric trees (VP-tree, KD-tree), constructing hierarchical sparse interaction matrices, evolving interacting particle systems, and exporting reproducible artifacts for Python notebook analysis and visualisation.
 
 ## What is implemented now
 
@@ -18,7 +11,7 @@ Initial implementation milestone includes:
   - `KDTree` and `VPTree` builders,
   - full binary-tree structure (`2N-1` nodes for `N` points),
   - hierarchical sparse interactions in CSR format,
-  - weighted median estimate from sparse squared distances.
+  - weighted median estimate from sparse squared distances for SVGD bandwidth heuristic.
 - CLI runner:
   - builds tree,
   - computes sparse matrices,
@@ -285,16 +278,6 @@ Manifest index:
 - artifact paths (`run_dir`, logs, command file, metadata file)
 - run timestamps
 
-## Alignment with existing Python code
-
-This C++ implementation is intended to mirror semantics in:
-
-- `MT-SVGD/src/tree/vptree.py`
-- `MT-SVGD/src/tree/kdtree.py`
-- `MT-SVGD/src/tree/utils.py` (`hierarchical_interactions` and weighted median behavior)
-
-Parity hardening (exact/cross-language checks) is part of the next milestone.
-
 ## Quality and testing
 
 Current tests cover:
@@ -302,7 +285,7 @@ Current tests cover:
 - full binary tree invariants (`2N-1`, leaf structure, child consistency),
 - CSR structural validity (`indptr`, index bounds, nnz consistency).
 
-Near-term test expansions:
+Future tests will include:
 
 - permutation-invariance checks where expected,
 - edge cases (`N=1`, duplicate points, degenerate dimensions),
