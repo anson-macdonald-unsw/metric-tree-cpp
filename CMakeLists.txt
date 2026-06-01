@@ -26,6 +26,11 @@ add_library(mtree_core
   src/tree.cpp
   src/interactions.cpp
   src/export.cpp
+  src/targets.cpp
+  src/metrics.cpp
+  src/particle_system.cpp
+  src/svgd.cpp
+  src/io_particle.cpp
 )
 
 target_include_directories(mtree_core PUBLIC include)
@@ -37,6 +42,9 @@ endif()
 
 add_executable(mtree_cli apps/mtree_cli.cpp)
 target_link_libraries(mtree_cli PRIVATE mtree_core)
+
+add_executable(svgd_cli apps/svgd_cli.cpp)
+target_link_libraries(svgd_cli PRIVATE mtree_core)
 
 if(BUILD_BENCHMARKS)
   add_executable(tree_bench benchmarks/tree_bench.cpp)

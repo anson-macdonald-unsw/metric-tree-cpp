@@ -136,3 +136,112 @@ def plot_benchmark_nnz(df: pd.DataFrame) -> None:
     ax.grid(True, alpha=0.2)
     ax.legend()
     plt.show()
+
+
+def find_run_by_id(manifest: pd.DataFrame, run_id: str) -> pd.Series:
+    if manifest.empty:
+        raise ValueError("Manifest is empty")
+    rows = manifest[manifest["run_id"] == run_id]
+    if rows.empty:
+        raise ValueError(f"Run id not found: {run_id}")
+    return rows.iloc[-1]
+
+
+def load_svgd_tables_from_run_dir(run_dir: Path | str) -> dict[str, pd.DataFrame]:
+    run_dir = Path(run_dir)
+    metrics = pd.read_csv(run_dir / "svgd_metrics.csv")
+    initial = pd.read_csv(run_dir / "particles_initial.csv")
+    final = pd.read_csv(run_dir / "particles_final.csv")
+    snapshots = pd.read_csv(run_dir / "particle_snapshots.csv")
+    reference = pd.read_csv(run_dir / "reference_samples.csv")
+    metadata = json.loads((run_dir / "run_metadata.json").read_text(encoding="utf-8"))
+    return {
+        "metrics": metrics,
+        "initial": initial,
+        "final": final,
+        "snapshots": snapshots,
+        "reference": reference,
+        "metadata": pd.DataFrame([metadata]),
+    }
+
+
+def load_svgd_tables_by_run_id(
+    run_id: str,
+    out_root: Path | str = ROOT / "out" / "runs",
+) -> dict[str, pd.DataFrame]:
+    manifest = load_manifest(out_root)
+    row = find_run_by_id(manifest, run_id)
+    return load_svgd_tables_from_run_dir(Path(row["run_dir"]))
+
+
+def plot_svgd_w1(metrics: pd.DataFrame) -> None:
+    if metrics.empty:
+        print("No SVGD metrics to plot.")
+        return
+
+    fig, ax = plt.subplots(figsize=(8, 4.5))
+    ax.plot(metrics["step"], metrics["w1"], marker="o", markersize=2, linewidth=1.5)
+    ax.set_xlabel("Step")
+    ax.set_ylabel("Average 1D W1")
+    ax.set_title("SVGD W1 over time")
+    ax.grid(True, alpha=0.2)
+    plt.show()
+
+
+def _to_xy(df: pd.DataFrame, dim_x: int, dim_y: int) -> pd.DataFrame:
+    piv = df.pivot_table(index="particle", columns="dim", values="value", aggfunc="first")
+    if dim_x not in piv.columns or dim_y not in piv.columns:
+        raise ValueError(f"Projection dims ({dim_x}, {dim_y}) not available in this data")
+    return pd.DataFrame({"x": piv[dim_x], "y": piv[dim_y]})
+
+
+def plot_svgd_initial_final(
+    initial: pd.DataFrame,
+    final: pd.DataFrame,
+    reference: pd.DataFrame,
+    dim_x: int = 0,
+    dim_y: int = 1,
+) -> None:
+    if initial.empty or final.empty or reference.empty:
+        print("Missing SVGD particles data to plot.")
+        return
+
+    init_xy = _to_xy(initial, dim_x, dim_y)
+    final_xy = _to_xy(final, dim_x, dim_y)
+    ref_xy = _to_xy(reference, dim_x, dim_y)
+
+    fig, ax = plt.subplots(figsize=(6, 6))
+    ax.scatter(ref_xy["x"], ref_xy["y"], s=6, alpha=0.15, label="reference")
+    ax.scatter(init_xy["x"], init_xy["y"], s=10, alpha=0.55, label="initial")
+    ax.scatter(final_xy["x"], final_xy["y"], s=10, alpha=0.75, label="final")
+    ax.set_xlabel(f"dim {dim_x}")
+    ax.set_ylabel(f"dim {dim_y}")
+    ax.set_title("SVGD particle projection")
+    ax.legend()
+    ax.grid(True, alpha=0.2)
+    plt.show()
+
+
+def plot_svgd_snapshot(
+    snapshots: pd.DataFrame,
+    snapshot_index: int,
+    dim_x: int = 0,
+    dim_y: int = 1,
+) -> None:
+    if snapshots.empty:
+        print("No SVGD snapshots to plot.")
+        return
+
+    snap = snapshots[snapshots["snapshot_index"] == snapshot_index]
+    if snap.empty:
+        raise ValueError(f"Snapshot index not found: {snapshot_index}")
+    step = int(snap["step"].iloc[0])
+    xy = _to_xy(snap, dim_x, dim_y)
+
+    fig, ax = plt.subplots(figsize=(6, 6))
+    ax.scatter(xy["x"], xy["y"], s=10, alpha=0.8)
+    ax.set_xlabel(f"dim {dim_x}")
+    ax.set_ylabel(f"dim {dim_y}")
+    ax.set_title(f"SVGD snapshot {snapshot_index} (step={step})")
+    ax.grid(True, alpha=0.2)
+    plt.show()

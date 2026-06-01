@@ -16,6 +16,11 @@ Initial implementation milestone includes:
   - builds tree,
   - computes sparse matrices,
   - writes `nodes.csv`, `node_counts.csv`, `squared_distances.csv`, `run_metadata.json`.
+- SVGD runner (`svgd_cli`):
+  - runs iterative SVGD in C++ against a configurable Gaussian mixture target,
+  - supports either hardcoded means or notebook-provided means,
+  - records per-step metrics including W1,
+  - writes particle snapshots for animation and 2D projection plotting.
 - Benchmark runner:
   - sweeps over tree type, `N`, `theta`, repeat count,
   - writes summary CSV.
@@ -37,13 +42,24 @@ metric-tree-cpp/
     vptree.hpp
     interactions.hpp
     export.hpp
+    targets.hpp
+    metrics.hpp
+    particle_system.hpp
+    svgd.hpp
+    io_particle.hpp
   src/
     point_set.cpp
     tree.cpp
     interactions.cpp
     export.cpp
+    targets.cpp
+    metrics.cpp
+    particle_system.cpp
+    svgd.cpp
+    io_particle.cpp
   apps/
     mtree_cli.cpp
+    svgd_cli.cpp
   benchmarks/
     tree_bench.cpp
   notebooks/
@@ -52,6 +68,7 @@ metric-tree-cpp/
     analysis.py
     01_single_run_visual_check.ipynb
     02_sweep_and_compare.ipynb
+    03_svgd_single_run_visual_check.ipynb
   tests/
     test_tree.cpp
     test_interactions.cpp
@@ -158,6 +175,46 @@ Generated file:
 - `benchmark_results.csv` with columns:
   - `tree,n,d,theta,approximate,repeats,mean_build_ms,mean_interactions_ms,mean_total_ms,mean_nnz`
 
+## SVGD quickstart
+
+Single-run SVGD with generated hardcoded means:
+
+```bash
+./build/default/svgd_cli \
+  --tree vptree \
+  --n 200 \
+  --d 4 \
+  --steps 250 \
+  --step-size 0.03 \
+  --theta 1.0 \
+  --approximate 1 \
+  --snapshot-count 24 \
+  --reference-samples 2500 \
+  --mode-count 4 \
+  --progress 1 \
+  --progress-every 10 \
+  --projection-dims 0,1 \
+  --out out/manual_svgd
+```
+
+You can override the target explicitly from notebook/CLI:
+
+- `--weights`: comma-separated mode weights
+- `--means`: comma-separated flattened means of length `mode_count * d`
+- `--variances`: comma-separated flattened diagonal variances of length `mode_count * d`
+- `--interaction-mode`: `tree` (metric-tree aggregation) or `exact` (dense particle-pair SVGD)
+- `--progress`: `1` prints live per-step timing/progress lines, `0` disables
+- `--progress-every`: print interval in steps (for example `10`)
+
+Generated files for each run:
+
+- `svgd_metrics.csv` (`step,time_sec,w1,bandwidth,nnz,total_pairs,nnz_ratio,...`)
+- `particles_initial.csv`
+- `particles_final.csv`
+- `particle_snapshots.csv`
+- `reference_samples.csv`
+- `run_metadata.json`
+
 Shell helper scripts (`scripts/run_smoke_bench.sh`,
 `scripts/run_full_local_bench.sh`) now write into unique run directories under
 `out/runs/{run_id}/` and append entries to `out/runs/manifest.jsonl`.
@@ -179,6 +236,8 @@ jupyter lab
 
 - `notebooks/01_single_run_visual_check.ipynb`
 - `notebooks/02_sweep_and_compare.ipynb`
+- `notebooks/03_svgd_single_run_visual_check.ipynb`
+- `notebooks/04_svgd_theta_and_exact_comparison.ipynb`
 
 ### 3. Edit parameters in top config cells
 
@@ -192,7 +251,7 @@ Parameters are Python dataclasses in `notebooks/config.py` and include:
 Execution wrappers in `notebooks/runner.py`:
 
 - build binaries (optional)
-- call `mtree_cli` or `tree_bench`
+- call `mtree_cli`, `tree_bench`, or `svgd_cli`
 - stream stdout/stderr into notebook output cells
 - write logs and metadata files
 - append run records to manifest
@@ -204,6 +263,8 @@ Use helpers in `notebooks/analysis.py` to:
 - load run manifest
 - aggregate benchmark CSV outputs
 - render runtime and sparsity charts
+- reload SVGD artifacts by `run_id` without rerunning C++
+- render W1-over-time and 2D projected particle plots/snapshots
 
 ## Python usage (optional bindings)
 

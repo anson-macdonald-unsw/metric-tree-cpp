@@ -6,4 +6,5 @@ dependencies:
   - jupyterlab
   - pandas
   - matplotlib
+  - scipy
   - pip

@@ -1,0 +1,142 @@
+#include "mtree/io_particle.hpp"
+
+#include <fstream>
+#include <iomanip>
+#include <sstream>
+#include <stdexcept>
+
+namespace mtree {
+
+namespace {
+
+std::ofstream open_out(const std::filesystem::path& path) {
+  std::ofstream out(path);
+  if (!out) {
+    throw std::runtime_error("Failed to open output file: " + path.string());
+  }
+  out << std::setprecision(17);
+  return out;
+}
+
+template <typename T>
+std::string join_numbers(const std::vector<T>& values) {
+  std::ostringstream oss;
+  for (std::size_t i = 0; i < values.size(); ++i) {
+    if (i > 0) {
+      oss << ",";
+    }
+    oss << values[i];
+  }
+  return oss.str();
+}
+
+}  // namespace
+
+void write_svgd_metrics_csv(
+    const std::filesystem::path& path,
+    const std::vector<SvgdStepMetrics>& metrics) {
+  std::ofstream out = open_out(path);
+  out << "step,time_sec,w1,bandwidth,nnz,total_pairs,nnz_ratio,build_ms,interactions_ms,svgd_ms\n";
+  for (const SvgdStepMetrics& row : metrics) {
+    out << row.step << "," << row.time_sec << "," << row.w1 << "," << row.bandwidth << ","
+        << row.nnz << "," << row.total_pairs << "," << row.nnz_ratio << ","
+        << row.build_ms << "," << row.interactions_ms << "," << row.svgd_ms << "\n";
+  }
+}
+
+void write_svgd_particles_csv(
+    const std::filesystem::path& path,
+    const std::vector<double>& particles,
+    std::size_t n,
+    std::size_t d,
+    const std::string& phase,
+    std::size_t step) {
+  if (particles.size() != n * d) {
+    throw std::invalid_argument("particles size must be n * d");
+  }
+
+  std::ofstream out = open_out(path);
+  out << "phase,step,particle,dim,value\n";
+  for (std::size_t i = 0; i < n; ++i) {
+    for (std::size_t dim = 0; dim < d; ++dim) {
+      out << phase << "," << step << "," << i << "," << dim << "," << particles[i * d + dim]
+          << "\n";
+    }
+  }
+}
+
+void write_svgd_snapshots_csv(
+    const std::filesystem::path& path,
+    const std::vector<double>& snapshots,
+    const std::vector<std::size_t>& snapshot_steps,
+    const std::vector<double>& snapshot_times_sec,
+    std::size_t n,
+    std::size_t d) {
+  if (snapshot_steps.empty()) {
+    std::ofstream out = open_out(path);
+    out << "snapshot_index,step,time_sec,particle,dim,value\n";
+    return;
+  }
+
+  const std::size_t chunk = n * d;
+  if (snapshots.size() != snapshot_steps.size() * chunk) {
+    throw std::invalid_argument("snapshots size must be snapshot_steps.size() * n * d");
+  }
+  if (snapshot_times_sec.size() != snapshot_steps.size()) {
+    throw std::invalid_argument("snapshot_times_sec size must match snapshot_steps size");
+  }
+
+  std::ofstream out = open_out(path);
+  out << "snapshot_index,step,time_sec,particle,dim,value\n";
+  for (std::size_t s = 0; s < snapshot_steps.size(); ++s) {
+    const std::size_t offset = s * chunk;
+    for (std::size_t i = 0; i < n; ++i) {
+      for (std::size_t dim = 0; dim < d; ++dim) {
+        out << s << "," << snapshot_steps[s] << "," << snapshot_times_sec[s] << "," << i << "," << dim << ","
+            << snapshots[offset + i * d + dim] << "\n";
+      }
+    }
+  }
+}
+
+void write_svgd_run_metadata(
+    const std::filesystem::path& path,
+    const SvgdRunConfig& config,
+    const GaussianMixtureParams& target_params,
+    const std::vector<std::size_t>& projection_dims,
+    const std::vector<std::size_t>& snapshot_steps) {
+  std::ofstream out = open_out(path);
+  out << "{\n";
+  out << "  \"run_kind\": \"svgd\",\n";
+  out << "  \"n\": " << config.n << ",\n";
+  out << "  \"d\": " << config.d << ",\n";
+  out << "  \"budget_mode\": \""
+      << (config.budget_mode == RunBudgetMode::kDuration ? "duration" : "steps")
+      << "\",\n";
+  out << "  \"duration_sec\": " << config.duration_sec << ",\n";
+  out << "  \"max_steps_for_duration\": " << config.max_steps_for_duration << ",\n";
+  out << "  \"steps\": " << config.steps << ",\n";
+  out << "  \"step_size\": " << config.step_size << ",\n";
+  out << "  \"theta\": " << config.theta << ",\n";
+  out << "  \"approximate\": " << (config.approximate ? "true" : "false") << ",\n";
+    out << "  \"interaction_mode\": \""
+      << (config.interaction_mode == InteractionMode::kExact ? "exact" : "tree")
+      << "\",\n";
+  out << "  \"tree_kind\": \"" << (config.tree_kind == TreeKind::kKDTree ? "kdtree" : "vptree")
+      << "\",\n";
+  out << "  \"kernel\": \"" << config.kernel << "\",\n";
+  out << "  \"seed\": " << config.seed << ",\n";
+  out << "  \"init_seed\": " << config.init_seed << ",\n";
+  out << "  \"reference_sample_size\": " << config.reference_sample_size << ",\n";
+  out << "  \"target\": {\n";
+  out << "    \"mode_count\": " << target_params.mode_count << ",\n";
+  out << "    \"weights\": [" << join_numbers(target_params.weights) << "],\n";
+  out << "    \"means\": [" << join_numbers(target_params.means) << "],\n";
+  out << "    \"variances\": [" << join_numbers(target_params.variances) << "]\n";
+  out << "  },\n";
+  out << "  \"projection_dims\": [" << join_numbers(projection_dims) << "],\n";
+  out << "  \"snapshot_steps\": [" << join_numbers(snapshot_steps) << "]\n";
+  out << "}\n";
+}
+
+}  // namespace mtree
