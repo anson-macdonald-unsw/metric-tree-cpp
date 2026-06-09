@@ -62,9 +62,12 @@ double median_or_default(std::vector<double>& values, double fallback) {
 
 }  // namespace
 
-SvgdResult run_svgd(const SvgdRunConfig& config, const GaussianMixtureTarget& target) {
+SvgdResult run_svgd(const SvgdRunConfig& config, const TargetDistribution& target) {
   if (config.n == 0 || config.d == 0) {
     throw std::invalid_argument("SVGD config requires n > 0 and d > 0");
+  }
+  if (target.dimension() != config.d) {
+    throw std::invalid_argument("SVGD config d must match target dimension");
   }
   if (config.budget_mode == RunBudgetMode::kSteps && config.steps == 0) {
     throw std::invalid_argument("SVGD config requires steps > 0 in step-budget mode");

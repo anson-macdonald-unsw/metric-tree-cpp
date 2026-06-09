@@ -1,6 +1,7 @@
 #include <filesystem>
 #include <iostream>
 #include <map>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -122,6 +123,36 @@ std::vector<double> parse_or_default(
   return values;
 }
 
+std::string make_gaussian_target_json(const mtree::GaussianMixtureParams& params) {
+  std::ostringstream out;
+  out << "{"
+      << "\"name\":\"gaussian_mixture\","
+      << "\"mode_count\":" << params.mode_count << ","
+      << "\"weights\":[";
+  for (std::size_t i = 0; i < params.weights.size(); ++i) {
+    if (i > 0) {
+      out << ",";
+    }
+    out << params.weights[i];
+  }
+  out << "],\"means\":[";
+  for (std::size_t i = 0; i < params.means.size(); ++i) {
+    if (i > 0) {
+      out << ",";
+    }
+    out << params.means[i];
+  }
+  out << "],\"variances\":[";
+  for (std::size_t i = 0; i < params.variances.size(); ++i) {
+    if (i > 0) {
+      out << ",";
+    }
+    out << params.variances[i];
+  }
+  out << "]}";
+  return out.str();
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -210,6 +241,7 @@ int main(int argc, char** argv) {
         .variances = variances,
     };
     const mtree::GaussianMixtureTarget target(target_params);
+    const std::string target_json = make_gaussian_target_json(target_params);
 
     mtree::SvgdRunConfig config;
     config.n = n;
@@ -253,7 +285,7 @@ int main(int argc, char** argv) {
     mtree::write_svgd_run_metadata(
         out_dir / "run_metadata.json",
         config,
-        target_params,
+      target_json,
         projection_dims,
         result.snapshot_steps);
 

@@ -30,6 +30,7 @@ add_library(mtree_core
   src/metrics.cpp
   src/particle_system.cpp
   src/svgd.cpp
+  src/kfr.cpp
   src/io_particle.cpp
 )
 
@@ -45,6 +46,9 @@ target_link_libraries(mtree_cli PRIVATE mtree_core)
 
 add_executable(svgd_cli apps/svgd_cli.cpp)
 target_link_libraries(svgd_cli PRIVATE mtree_core)
+
+add_executable(kfr_cli apps/kfr_cli.cpp)
+target_link_libraries(kfr_cli PRIVATE mtree_core)
 
 if(BUILD_BENCHMARKS)
   add_executable(tree_bench benchmarks/tree_bench.cpp)

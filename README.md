@@ -21,6 +21,11 @@ Initial implementation milestone includes:
   - supports either hardcoded means or notebook-provided means,
   - records per-step metrics including W1,
   - writes particle snapshots for animation and 2D projection plotting.
+- KFR runner (`kfr_cli`):
+  - runs Kernel Fisher-Rao Flow with either exact or metric-tree interactions,
+  - supports fixed-step or fixed-duration budgets,
+  - supports sparse linear solvers (`dense`, `cg`, `bicgstab`) with configurable tolerance/iterations,
+  - writes per-step diagnostics including solver residual/iterations and W1.
 - Benchmark runner:
   - sweeps over tree type, `N`, `theta`, repeat count,
   - writes summary CSV.
@@ -46,6 +51,7 @@ metric-tree-cpp/
     metrics.hpp
     particle_system.hpp
     svgd.hpp
+    kfr.hpp
     io_particle.hpp
   src/
     point_set.cpp
@@ -56,10 +62,12 @@ metric-tree-cpp/
     metrics.cpp
     particle_system.cpp
     svgd.cpp
+    kfr.cpp
     io_particle.cpp
   apps/
     mtree_cli.cpp
     svgd_cli.cpp
+    kfr_cli.cpp
   benchmarks/
     tree_bench.cpp
   notebooks/
@@ -215,6 +223,50 @@ Generated files for each run:
 - `reference_samples.csv`
 - `run_metadata.json`
 
+## KFR quickstart
+
+Single-run KFR with metric-tree approximation and CG solver:
+
+```bash
+./build/default/kfr_cli \
+  --interaction-mode tree \
+  --tree vptree \
+  --budget-mode steps \
+  --n 400 \
+  --d 4 \
+  --steps 200 \
+  --step-size 0.02 \
+  --theta 1.2 \
+  --approximate 1 \
+  --snapshot-count 24 \
+  --reference-samples 2500 \
+  --mode-count 4 \
+  --solver cg \
+  --solver-max-iters 800 \
+  --solver-tol 1e-6 \
+  --solver-diag-shift 1e-5 \
+  --solver-jacobi 1 \
+  --projection-dims 0,1 \
+  --out out/manual_kfr
+```
+
+Important KFR-only flags:
+
+- `--solver`: `dense`, `cg`, `bicgstab`
+- `--solver-max-iters`: maximum iterative solver iterations
+- `--solver-tol`: residual tolerance for iterative solvers
+- `--solver-diag-shift`: diagonal regularization (Tikhonov)
+- `--solver-jacobi`: `1` enables Jacobi preconditioning for iterative solvers
+
+Generated KFR files:
+
+- `kfr_metrics.csv`
+- `particles_initial.csv`
+- `particles_final.csv`
+- `particle_snapshots.csv`
+- `reference_samples.csv`
+- `run_metadata.json`
+
 Shell helper scripts (`scripts/run_smoke_bench.sh`,
 `scripts/run_full_local_bench.sh`) now write into unique run directories under
 `out/runs/{run_id}/` and append entries to `out/runs/manifest.jsonl`.
@@ -238,6 +290,7 @@ jupyter lab
 - `notebooks/02_sweep_and_compare.ipynb`
 - `notebooks/03_svgd_single_run_visual_check.ipynb`
 - `notebooks/04_svgd_theta_and_exact_comparison.ipynb`
+- `notebooks/05_kfr_single_run_visual_check.ipynb`
 
 ### 3. Edit parameters in top config cells
 

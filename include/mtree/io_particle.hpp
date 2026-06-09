@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "mtree/kfr.hpp"
 #include "mtree/svgd.hpp"
 #include "mtree/targets.hpp"
 
@@ -33,7 +34,18 @@ void write_svgd_snapshots_csv(
 void write_svgd_run_metadata(
     const std::filesystem::path& path,
     const SvgdRunConfig& config,
-    const GaussianMixtureParams& target_params,
+    const std::string& target_json,
+    const std::vector<std::size_t>& projection_dims,
+    const std::vector<std::size_t>& snapshot_steps);
+
+void write_kfr_metrics_csv(
+    const std::filesystem::path& path,
+    const std::vector<KfrStepMetrics>& metrics);
+
+void write_kfr_run_metadata(
+    const std::filesystem::path& path,
+    const KfrRunConfig& config,
+    const std::string& target_json,
     const std::vector<std::size_t>& projection_dims,
     const std::vector<std::size_t>& snapshot_steps);
 

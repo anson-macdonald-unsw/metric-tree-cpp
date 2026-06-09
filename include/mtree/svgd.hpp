@@ -68,6 +68,6 @@ struct SvgdResult {
   std::vector<double> snapshots;         // [num_snapshots * n * d]
 };
 
-SvgdResult run_svgd(const SvgdRunConfig& config, const GaussianMixtureTarget& target);
+SvgdResult run_svgd(const SvgdRunConfig& config, const TargetDistribution& target);
 
 }  // namespace mtree

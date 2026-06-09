@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from config import BenchmarkRunConfig, CliRunConfig, RunOptions, SvgdRunConfig
+from config import BenchmarkRunConfig, CliRunConfig, KfrRunConfig, RunOptions, SvgdRunConfig
 
 
 class _NumpyEncoder(json.JSONEncoder):
@@ -317,8 +317,20 @@ def run_svgd(config: SvgdRunConfig, options: RunOptions | None = None) -> RunRes
         "1" if config.progress else "0",
         "--progress-every",
         str(config.progress_every),
+        "--kernel",
+        str(config.kernel),
         "--mode-count",
         str(config.mode_count),
+        "--target-name",
+        str(config.target_name),
+        "--target-prior-sigma",
+        str(config.target_prior_sigma),
+        "--target-ystar",
+        str(config.target_ystar),
+        "--target-sigma-eps",
+        str(config.target_sigma_eps),
+        "--kernel-bandwidth",
+        str(config.kernel_bandwidth),
         "--projection-dims",
         f"{config.projection_dims[0]},{config.projection_dims[1]}",
     ]
@@ -331,6 +343,86 @@ def run_svgd(config: SvgdRunConfig, options: RunOptions | None = None) -> RunRes
         command.extend(["--variances", ",".join(str(v) for v in config.variances)])
 
     return _execute(command, "svgd", params, opts, executable_name="svgd_cli")
+
+
+def run_kfr(config: KfrRunConfig, options: RunOptions | None = None) -> RunResult:
+    opts = options or RunOptions()
+    preset = opts.preset or default_preset()
+    executable = (ROOT / "build" / preset / "kfr_cli").resolve()
+    params = config.to_params()
+
+    command = [
+        str(executable),
+        "--interaction-mode",
+        str(config.interaction_mode),
+        "--budget-mode",
+        str(config.budget_mode),
+        "--duration-sec",
+        str(config.duration_sec),
+        "--max-steps-duration",
+        str(config.max_steps_for_duration),
+        "--tree",
+        str(config.tree),
+        "--n",
+        str(config.n),
+        "--d",
+        str(config.d),
+        "--steps",
+        str(config.steps),
+        "--step-size",
+        str(config.step_size),
+        "--theta",
+        str(config.theta),
+        "--approximate",
+        "1" if config.approximate else "0",
+        "--snapshot-count",
+        str(config.snapshot_count),
+        "--reference-samples",
+        str(config.reference_samples),
+        "--seed",
+        str(config.seed),
+        "--init-seed",
+        str(config.init_seed),
+        "--progress",
+        "1" if config.progress else "0",
+        "--progress-every",
+        str(config.progress_every),
+        "--mode-count",
+        str(config.mode_count),
+        "--projection-dims",
+        f"{config.projection_dims[0]},{config.projection_dims[1]}",
+        "--solver",
+        str(config.solver),
+        "--solver-max-iters",
+        str(config.solver_max_iters),
+        "--solver-tol",
+        str(config.solver_tol),
+        "--solver-diag-shift",
+        str(config.solver_diag_shift),
+        "--solver-jacobi",
+        "1" if config.solver_jacobi else "0",
+        "--kernel",
+        str(config.kernel),
+        "--kernel-bandwidth",
+        str(config.kernel_bandwidth),
+        "--target-name",
+        str(config.target_name),
+        "--target-prior-sigma",
+        str(config.target_prior_sigma),
+        "--target-ystar",
+        str(config.target_ystar),
+        "--target-sigma-eps",
+        str(config.target_sigma_eps),
+    ]
+
+    if config.weights is not None:
+        command.extend(["--weights", ",".join(str(v) for v in config.weights)])
+    if config.means is not None:
+        command.extend(["--means", ",".join(str(v) for v in config.means)])
+    if config.variances is not None:
+        command.extend(["--variances", ",".join(str(v) for v in config.variances)])
+
+    return _execute(command, "kfr", params, opts, executable_name="kfr_cli")
 
 
 def run_many_benchmarks(

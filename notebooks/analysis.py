@@ -174,6 +174,33 @@ def load_svgd_tables_by_run_id(
     return load_svgd_tables_from_run_dir(Path(row["run_dir"]))
 
 
+def load_kfr_tables_from_run_dir(run_dir: Path | str) -> dict[str, pd.DataFrame]:
+    run_dir = Path(run_dir)
+    metrics = pd.read_csv(run_dir / "kfr_metrics.csv")
+    initial = pd.read_csv(run_dir / "particles_initial.csv")
+    final = pd.read_csv(run_dir / "particles_final.csv")
+    snapshots = pd.read_csv(run_dir / "particle_snapshots.csv")
+    reference = pd.read_csv(run_dir / "reference_samples.csv")
+    metadata = json.loads((run_dir / "run_metadata.json").read_text(encoding="utf-8"))
+    return {
+        "metrics": metrics,
+        "initial": initial,
+        "final": final,
+        "snapshots": snapshots,
+        "reference": reference,
+        "metadata": pd.DataFrame([metadata]),
+    }
+
+
+def load_kfr_tables_by_run_id(
+    run_id: str,
+    out_root: Path | str = ROOT / "out" / "runs",
+) -> dict[str, pd.DataFrame]:
+    manifest = load_manifest(out_root)
+    row = find_run_by_id(manifest, run_id)
+    return load_kfr_tables_from_run_dir(Path(row["run_dir"]))
+
+
 def plot_svgd_w1(metrics: pd.DataFrame) -> None:
     if metrics.empty:
         print("No SVGD metrics to plot.")
@@ -184,6 +211,20 @@ def plot_svgd_w1(metrics: pd.DataFrame) -> None:
     ax.set_xlabel("Step")
     ax.set_ylabel("Average 1D W1")
     ax.set_title("SVGD W1 over time")
+    ax.grid(True, alpha=0.2)
+    plt.show()
+
+
+def plot_kfr_w1(metrics: pd.DataFrame) -> None:
+    if metrics.empty:
+        print("No KFR metrics to plot.")
+        return
+
+    fig, ax = plt.subplots(figsize=(8, 4.5))
+    ax.plot(metrics["step"], metrics["w1"], marker="o", markersize=2, linewidth=1.5)
+    ax.set_xlabel("Step")
+    ax.set_ylabel("Average 1D W1")
+    ax.set_title("KFR W1 over time")
     ax.grid(True, alpha=0.2)
     plt.show()
 
