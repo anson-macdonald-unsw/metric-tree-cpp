@@ -42,6 +42,7 @@ struct KfrRunConfig {
   std::uint64_t init_seed = 0;
   std::string kernel = "imq";
   double kernel_bandwidth = 0.0;
+  std::vector<double> initial_particles; // if non-empty, overrides RNG init
   bool progress = true;
   std::size_t progress_every = 1;
   LinearSolverConfig solver{};

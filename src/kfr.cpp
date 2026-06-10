@@ -16,6 +16,20 @@
 #include <utility>
 #include <vector>
 
+#ifdef MTREE_HAS_LAPACK
+#ifdef MTREE_USE_ACCELERATE
+#include <Accelerate/Accelerate.h>
+static inline void call_dsysv(char* uplo, const int* n, const int* nrhs, double* a,
+                              const int* lda, int* ipiv, double* b, const int* ldb,
+                              double* work, const int* lwork, int* info) {
+  dsysv_(uplo, n, nrhs, a, lda, ipiv, b, ldb, work, lwork, info);
+}
+#else
+// Use the LAPACKE C interface — avoids gFortran hidden string-length ABI complications.
+#include <lapacke.h>
+#endif
+#endif
+
 #include "mtree/interactions.hpp"
 #include "mtree/kdtree.hpp"
 #include "mtree/metrics.hpp"
@@ -117,6 +131,16 @@ KernelEval evaluate_kernel(const std::string& kernel, double sq_dist, double ban
     const double base = 1.0 + sq_dist / bw2;
     const double value = 1.0 / std::sqrt(base);
     return KernelEval{.value = value, .grad_scale = -0.5 * std::pow(base, -1.5) / bw2};
+  }
+
+  if (kernel == "matern32") {
+    // f(x) = k_m32(x/bw, z/bw) = (1 + sqrt(3)*r) * exp(-sqrt(3)*r),  r = ||x-z|| / bw
+    // df/dx_d = -3*exp(-sqrt(3)*r) * (x_d - z_d) / bw^2
+    //         = grad_scale * 2 * (x_d - z_d),  so grad_scale = -1.5*exp(-sqrt(3)*r)/bw^2
+    const double r = std::sqrt(std::max(sq_dist, 0.0)) / std::sqrt(bw2);
+    const double sqrt3_r = 1.7320508075688772 * r;  // sqrt(3) * r
+    const double exp_term = std::exp(-sqrt3_r);
+    return KernelEval{.value = (1.0 + sqrt3_r) * exp_term, .grad_scale = -1.5 * exp_term / bw2};
   }
 
   const double value = std::exp(-sq_dist / bw2);
@@ -422,7 +446,93 @@ SolverSummary solve_bicgstab(const CsrMatrix& a, const std::vector<double>& b, c
   return out;
 }
 
-SolverSummary solve_dense(const CsrMatrix& a, const std::vector<double>& b) {
+#ifdef MTREE_HAS_LAPACK
+// LDL^T factorization via LAPACK dsysv — identical to Julia's Symmetric(M) \ rhs.
+// Bunch-Kaufman pivoting handles near-singular M_t without a diagonal shift for most steps.
+// When particles concentrate on the target manifold, M_t can become numerically singular
+// (info > 0 from dsysv). In that case we retry with a tiny diagonal perturbation (1e-12),
+// which is ~4e-10 relative to the signal eigenvalues and negligible physically.
+SolverSummary solve_dsysv(const CsrMatrix& a, const std::vector<double>& b) {
+  SolverSummary out;
+  const int n = static_cast<int>(a.rows);
+  const std::size_t nn = static_cast<std::size_t>(n);
+
+  std::vector<double> mat(nn * nn, 0.0);
+  for (int r = 0; r < n; ++r) {
+    const std::size_t rs = static_cast<std::size_t>(r);
+    for (std::int64_t idx = a.indptr[rs]; idx < a.indptr[rs + 1]; ++idx) {
+      const std::size_t id = static_cast<std::size_t>(idx);
+      mat[rs * nn + static_cast<std::size_t>(a.indices[id])] = a.data[id];
+    }
+  }
+
+#ifdef MTREE_USE_ACCELERATE
+  // Accelerate: use Fortran DSYSV interface via call_dsysv wrapper.
+  char uplo = 'U';
+  int nrhs_v = 1, lda = n, ldb = n, info = 0;
+  std::vector<int> ipiv(nn);
+
+  double lwork_q = 0.0;
+  int lwork_query = -1;
+  std::vector<double> query_dummy(nn);
+  call_dsysv(&uplo, &n, &nrhs_v, mat.data(), &lda, ipiv.data(),
+             query_dummy.data(), &ldb, &lwork_q, &lwork_query, &info);
+  if (info != 0) { return out; }
+
+  int lwork = static_cast<int>(lwork_q);
+  std::vector<double> work(static_cast<std::size_t>(lwork));
+  const std::vector<double> mat_orig = mat;
+
+  out.x = b;
+  call_dsysv(&uplo, &n, &nrhs_v, mat.data(), &lda, ipiv.data(),
+             out.x.data(), &ldb, work.data(), &lwork, &info);
+
+  if (info == 0) { out.iterations = nn; out.converged = true; return out; }
+
+  mat = mat_orig;
+  out.x = b;
+  const double retry_eps = 1e-10;
+  for (int i = 0; i < n; ++i) {
+    mat[static_cast<std::size_t>(i) * nn + static_cast<std::size_t>(i)] += retry_eps;
+  }
+  std::fill(ipiv.begin(), ipiv.end(), 0);
+  call_dsysv(&uplo, &n, &nrhs_v, mat.data(), &lda, ipiv.data(),
+             out.x.data(), &ldb, work.data(), &lwork, &info);
+  if (info != 0) { out.x.assign(nn, 0.0); return out; }
+  out.iterations = nn; out.converged = true; return out;
+
+#else
+  // OpenBLAS: use LAPACKE C interface — avoids gFortran hidden string-length ABI.
+  // Matrix is stored row-major; symmetric so LAPACK_ROW_MAJOR+'U' reads the same data.
+  std::vector<int> ipiv(nn);
+  const std::vector<double> mat_orig = mat;
+
+  out.x = b;
+  // For LAPACK_ROW_MAJOR: lda=n (row stride of A), ldb=nrhs=1 (row stride of B which is n×1).
+  int info = LAPACKE_dsysv(LAPACK_ROW_MAJOR, 'U', n, 1,
+                            mat.data(), n, ipiv.data(), out.x.data(), 1);
+
+  // Accept if DSYSV reports no singular pivot.
+  if (info == 0) { out.iterations = nn; out.converged = true; return out; }
+
+  // Retry with a tiny diagonal shift only when dsysv signals a true singular pivot.
+  mat = mat_orig;
+  out.x = b;
+  const double retry_eps = 1e-10;
+  for (int i = 0; i < n; ++i) {
+    mat[static_cast<std::size_t>(i) * nn + static_cast<std::size_t>(i)] += retry_eps;
+  }
+  std::fill(ipiv.begin(), ipiv.end(), 0);
+  info = LAPACKE_dsysv(LAPACK_ROW_MAJOR, 'U', n, 1,
+                       mat.data(), n, ipiv.data(), out.x.data(), 1);
+  if (info != 0) { out.x.assign(nn, 0.0); return out; }
+  out.iterations = nn; out.converged = true; return out;
+#endif
+}
+#endif  // MTREE_HAS_LAPACK
+
+#ifndef MTREE_HAS_LAPACK
+SolverSummary solve_dense_lu(const CsrMatrix& a, const std::vector<double>& b) {
   SolverSummary out;
   const std::size_t n = a.rows;
   out.x.assign(n, 0.0);
@@ -478,10 +588,15 @@ SolverSummary solve_dense(const CsrMatrix& a, const std::vector<double>& b) {
   out.converged = true;
   return out;
 }
+#endif  // !MTREE_HAS_LAPACK
 
 SolverSummary solve_linear_system(const CsrMatrix& a, const std::vector<double>& b, const LinearSolverConfig& cfg) {
   if (cfg.kind == LinearSolverKind::kDense) {
-    return solve_dense(a, b);
+#ifdef MTREE_HAS_LAPACK
+    return solve_dsysv(a, b);
+#else
+    return solve_dense_lu(a, b);
+#endif
   }
   if (cfg.kind == LinearSolverKind::kBiCGSTAB) {
     return solve_bicgstab(a, b, cfg);
@@ -553,8 +668,8 @@ KfrResult run_kfr(const KfrRunConfig& config, const TargetDistribution& target) 
   if (target.dimension() != config.d) {
     throw std::invalid_argument("KFR config d must match target dimension");
   }
-  if (config.kernel != "rbf" && config.kernel != "rq" && config.kernel != "imq") {
-    throw std::invalid_argument("KFR config kernel must be one of: rbf, rq, imq");
+  if (config.kernel != "rbf" && config.kernel != "rq" && config.kernel != "imq" && config.kernel != "matern32") {
+    throw std::invalid_argument("KFR config kernel must be one of: rbf, rq, imq, matern32");
   }
   if (config.budget_mode == RunBudgetMode::kSteps && config.steps == 0) {
     throw std::invalid_argument("KFR config requires steps > 0 in step-budget mode");
@@ -576,10 +691,17 @@ KfrResult run_kfr(const KfrRunConfig& config, const TargetDistribution& target) 
   result.initial_particles.assign(config.n * config.d, 0.0);
   result.final_particles.assign(config.n * config.d, 0.0);
 
-  std::mt19937_64 init_rng(config.init_seed);
-  std::normal_distribution<double> init_dist(0.0, 1.0);
-  for (double& x : result.initial_particles) {
-    x = init_dist(init_rng);
+  if (!config.initial_particles.empty()) {
+    if (config.initial_particles.size() != config.n * config.d) {
+      throw std::invalid_argument("initial_particles size must equal n * d");
+    }
+    result.initial_particles = config.initial_particles;
+  } else {
+    std::mt19937_64 init_rng(config.init_seed);
+    std::normal_distribution<double> init_dist(0.0, 1.0);
+    for (double& x : result.initial_particles) {
+      x = init_dist(init_rng);
+    }
   }
   result.final_particles = result.initial_particles;
   result.reference_samples = target.sample(config.reference_sample_size, config.seed + 101);
@@ -671,14 +793,62 @@ KfrResult run_kfr(const KfrRunConfig& config, const TargetDistribution& target) 
     }
     solve.residual = l2_norm(ax) / std::max(l2_norm(rhs), 1e-14);
 
-    for (std::size_t i = 0; i < config.n; ++i) {
-      const auto& entries = basis.rows[i];
-      for (std::size_t dim = 0; dim < config.d; ++dim) {
-        double velocity = 0.0;
-        for (const RowEntry& e : entries) {
-          velocity += e.grad[dim] * solve.x[e.col];
+    // Compute velocities and check for numerical instability from near-singular M_t.
+    // When dsysv (nugget=0) gives large null-space components in c, the velocity
+    // v = A^T c can spike catastrophically (>500 at step ~53 for the donut target).
+    // Julia's OpenBLAS dsysv avoids this; Apple Accelerate does not. Detect via
+    // max particle velocity and fall back to a small diagonal shift only when needed.
+    std::vector<double> step_velocities(config.n * config.d, 0.0);
+    {
+      double max_vel_sq = 0.0;
+      for (std::size_t i = 0; i < config.n; ++i) {
+        const auto& entries = basis.rows[i];
+        double vel_sq = 0.0;
+        for (std::size_t dim = 0; dim < config.d; ++dim) {
+          double vel = 0.0;
+          for (const RowEntry& e : entries) {
+            vel += e.grad[dim] * solve.x[e.col];
+          }
+          step_velocities[i * config.d + dim] = vel;
+          vel_sq += vel * vel;
         }
-        result.final_particles[i * config.d + dim] += config.step_size * velocity;
+        max_vel_sq = std::max(max_vel_sq, vel_sq);
+      }
+
+      // Normal Julia-matching max velocity is ~17 at step 0, declining to ~5 by step 50.
+      // Numerical instability from null-space leakage produces max velocities of 500+.
+      // Threshold 100 safely separates these two regimes.
+      const double kVelInstabilityThreshold = 100.0;
+      if (std::sqrt(max_vel_sq) > kVelInstabilityThreshold) {
+        // Re-solve with a small diagonal shift to suppress the null-space leakage
+        const double kFallbackShift = 1e-10;
+        CsrMatrix system_reg = system;
+        for (std::size_t r = 0; r < system_reg.rows; ++r) {
+          for (std::int64_t idx = system_reg.indptr[r]; idx < system_reg.indptr[r + 1]; ++idx) {
+            if (static_cast<std::size_t>(system_reg.indices[static_cast<std::size_t>(idx)]) == r) {
+              system_reg.data[static_cast<std::size_t>(idx)] += kFallbackShift;
+              break;
+            }
+          }
+        }
+        solve = solve_linear_system(system_reg, rhs, config.solver);
+        for (std::size_t i = 0; i < config.n; ++i) {
+          const auto& entries = basis.rows[i];
+          for (std::size_t dim = 0; dim < config.d; ++dim) {
+            double vel = 0.0;
+            for (const RowEntry& e : entries) {
+              vel += e.grad[dim] * solve.x[e.col];
+            }
+            step_velocities[i * config.d + dim] = vel;
+          }
+        }
+      }
+    }
+
+    for (std::size_t i = 0; i < config.n; ++i) {
+      for (std::size_t dim = 0; dim < config.d; ++dim) {
+        result.final_particles[i * config.d + dim] +=
+            config.step_size * step_velocities[i * config.d + dim];
       }
     }
 

@@ -36,9 +36,40 @@ add_library(mtree_core
 
 target_include_directories(mtree_core PUBLIC include)
 
-if(OpenMP_CXX_FOUND)
+# When building with OpenBLAS, skip linking our own OpenMP because OpenBLAS already
+# brings libomp.dylib; linking a second copy causes OMP Error #15 on macOS.
+if(OpenMP_CXX_FOUND AND NOT USE_OPENBLAS)
   target_link_libraries(mtree_core PUBLIC OpenMP::OpenMP_CXX)
   target_compile_definitions(mtree_core PUBLIC MTREE_HAS_OPENMP=1)
+endif()
+
+# LAPACK for the dense symmetric solver (dsysv = LDL^T Bunch-Kaufman, matching Julia's \ on Symmetric)
+option(USE_OPENBLAS "Use OpenBLAS instead of Accelerate on macOS (matches Julia's OpenBLAS behavior)" OFF)
+
+if(APPLE AND NOT USE_OPENBLAS)
+  target_link_libraries(mtree_core PUBLIC "-framework Accelerate")
+  target_compile_definitions(mtree_core PRIVATE MTREE_HAS_LAPACK=1 MTREE_USE_ACCELERATE=1 ACCELERATE_NEW_LAPACK=1)
+else()
+  find_package(LAPACK)
+  if(LAPACK_FOUND)
+    target_link_libraries(mtree_core PUBLIC LAPACK::LAPACK)
+    target_compile_definitions(mtree_core PUBLIC MTREE_HAS_LAPACK=1 MTREE_HAS_OPENBLAS=1)
+    # Add OpenBLAS include path so <lapacke.h> and <cblas.h> are found.
+    find_path(OPENBLAS_INCLUDE_DIR lapacke.h
+      PATHS /opt/homebrew/opt/openblas/include
+      NO_DEFAULT_PATH)
+    if(OPENBLAS_INCLUDE_DIR)
+      target_include_directories(mtree_core PUBLIC "${OPENBLAS_INCLUDE_DIR}")
+    endif()
+  else()
+    # Try to find OpenBLAS directly (e.g. via Homebrew on macOS)
+    find_library(OPENBLAS_LIB openblas PATHS /opt/homebrew/opt/openblas/lib)
+    if(OPENBLAS_LIB)
+      target_link_libraries(mtree_core PUBLIC "${OPENBLAS_LIB}")
+      target_compile_definitions(mtree_core PUBLIC MTREE_HAS_LAPACK=1 MTREE_HAS_OPENBLAS=1)
+      target_include_directories(mtree_core PUBLIC /opt/homebrew/opt/openblas/include)
+    endif()
+  endif()
 endif()
 
 add_executable(mtree_cli apps/mtree_cli.cpp)

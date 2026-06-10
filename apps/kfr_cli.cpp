@@ -1,4 +1,5 @@
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <map>
 #include <memory>
@@ -10,6 +11,11 @@
 #include "mtree/io_particle.hpp"
 #include "mtree/kfr.hpp"
 #include "mtree/targets.hpp"
+
+#ifdef MTREE_HAS_OPENBLAS
+#include <cblas.h>
+extern "C" void openblas_set_num_threads(int num_threads);
+#endif
 
 namespace {
 
@@ -165,9 +171,58 @@ std::string make_example_target_json(const mtree::TwoDExampleTargetParams& param
   return out.str();
 }
 
+// Reads Julia-format particle CSV: header "particle,x1,x2,...", then rows "1,v0,v1,...".
+// Particles may be in any order (sorted by particle id before output).
+std::vector<double> read_init_particles_csv(const std::string& path, std::size_t n, std::size_t d) {
+  std::ifstream file(path);
+  if (!file.is_open()) {
+    throw std::runtime_error("Cannot open init-particles file: " + path);
+  }
+  std::string line;
+  std::getline(file, line); // skip header
+
+  std::map<std::size_t, std::vector<double>> by_id;
+  while (std::getline(file, line)) {
+    if (line.empty()) {
+      continue;
+    }
+    const auto tokens = split_csv(line);
+    if (tokens.size() < 1 + d) {
+      throw std::runtime_error("init-particles CSV row has too few columns: " + line);
+    }
+    const std::size_t pid = static_cast<std::size_t>(std::stoull(tokens[0]));
+    std::vector<double> coords(d);
+    for (std::size_t dim = 0; dim < d; ++dim) {
+      coords[dim] = std::stod(tokens[1 + dim]);
+    }
+    by_id[pid] = std::move(coords);
+  }
+
+  if (by_id.size() != n) {
+    throw std::runtime_error(
+        "init-particles CSV has " + std::to_string(by_id.size()) +
+        " rows, expected " + std::to_string(n));
+  }
+
+  std::vector<double> out(n * d);
+  std::size_t idx = 0;
+  for (const auto& [pid, coords] : by_id) {
+    for (std::size_t dim = 0; dim < d; ++dim) {
+      out[idx * d + dim] = coords[dim];
+    }
+    ++idx;
+  }
+  return out;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
+#ifdef MTREE_HAS_OPENBLAS
+  // OpenBLAS links against its own libomp. Limit to 1 thread so repeated DSYSV calls
+  // don't accumulate thread-pool entries, which crashes on macOS with large N.
+  openblas_set_num_threads(1);
+#endif
   try {
     const auto args = parse_args(argc, argv);
 
@@ -187,6 +242,7 @@ int main(int argc, char** argv) {
     const std::size_t reference_sample_size = static_cast<std::size_t>(get_or<int>(args, "reference-samples", 2000));
     const std::uint64_t seed = static_cast<std::uint64_t>(get_or<int>(args, "seed", 42));
     const std::uint64_t init_seed = static_cast<std::uint64_t>(get_or<int>(args, "init-seed", 31415));
+    const std::string init_particles_path = get_or<std::string>(args, "init-particles", "");
     const bool progress = get_or<int>(args, "progress", 1) != 0;
     const std::size_t progress_every = static_cast<std::size_t>(get_or<int>(args, "progress-every", 1));
     const std::filesystem::path out_dir = get_or<std::string>(args, "out", "out/manual_kfr");
@@ -315,6 +371,9 @@ int main(int argc, char** argv) {
     config.reference_sample_size = reference_sample_size;
     config.seed = seed;
     config.init_seed = init_seed;
+    if (!init_particles_path.empty()) {
+      config.initial_particles = read_init_particles_csv(init_particles_path, n, d);
+    }
     config.progress = progress;
     config.progress_every = progress_every;
     config.kernel = kernel_name;

@@ -42,6 +42,21 @@
         "BUILD_BENCHMARKS": "ON",
         "BUILD_PYTHON_BINDINGS": "OFF"
       }
+    },
+    {
+      "name": "macos-openblas",
+      "displayName": "macOS LLVM with OpenBLAS (matches Julia DSYSV behavior)",
+      "generator": "Unix Makefiles",
+      "binaryDir": "${sourceDir}/build/macos-openblas",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "CMAKE_CXX_COMPILER": "/opt/homebrew/opt/llvm/bin/clang++",
+        "CMAKE_PREFIX_PATH": "/opt/homebrew/opt/openblas",
+        "USE_OPENBLAS": "ON",
+        "BUILD_TESTS": "ON",
+        "BUILD_BENCHMARKS": "ON",
+        "BUILD_PYTHON_BINDINGS": "ON"
+      }
     }
   ],
   "buildPresets": [
@@ -56,6 +71,10 @@
     {
       "name": "ci-smoke",
       "configurePreset": "ci-smoke"
+    },
+    {
+      "name": "macos-openblas",
+      "configurePreset": "macos-openblas"
     }
   ],
   "testPresets": [
@@ -76,6 +95,13 @@
     {
       "name": "ci-smoke",
       "configurePreset": "ci-smoke",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "macos-openblas",
+      "configurePreset": "macos-openblas",
       "output": {
         "outputOnFailure": true
       }

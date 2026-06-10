@@ -105,6 +105,7 @@ class KfrRunConfig:
     solver_tol: float = 1e-6
     solver_diag_shift: float = 1e-6
     solver_jacobi: bool = True
+    init_particles_path: str = ""  # if set, read initial particles from this CSV (Julia format)
 
     def to_params(self) -> dict[str, Any]:
         data = asdict(self)
@@ -115,6 +116,7 @@ class KfrRunConfig:
         if self.variances is not None:
             data["variances"] = list(self.variances)
         data["projection_dims"] = list(self.projection_dims)
+        data.pop("init_particles_path", None)  # passed via --init-particles, not as a plain param
         return data
 
 

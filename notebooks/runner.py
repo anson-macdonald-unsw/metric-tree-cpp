@@ -421,6 +421,8 @@ def run_kfr(config: KfrRunConfig, options: RunOptions | None = None) -> RunResul
         command.extend(["--means", ",".join(str(v) for v in config.means)])
     if config.variances is not None:
         command.extend(["--variances", ",".join(str(v) for v in config.variances)])
+    if config.init_particles_path:
+        command.extend(["--init-particles", str(config.init_particles_path)])
 
     return _execute(command, "kfr", params, opts, executable_name="kfr_cli")
 
