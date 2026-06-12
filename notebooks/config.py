@@ -57,6 +57,12 @@ class SvgdRunConfig:
     projection_dims: tuple[int, int] = (0, 1)
     progress: bool = True
     progress_every: int = 1
+    kernel: str = "imq"
+    kernel_bandwidth: float = 0.0
+    target_name: str = "gaussian_mixture"
+    target_prior_sigma: float = 1.0
+    target_ystar: float = 0.0
+    target_sigma_eps: float = 1.0
 
     def to_params(self) -> dict[str, Any]:
         data = asdict(self)
