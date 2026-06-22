@@ -45,6 +45,7 @@ class SvgdRunConfig:
     steps: int = 250
     step_size: float = 0.03
     theta: float = 1.0
+    target_sparsity: float = 0.0
     approximate: bool = True
     snapshot_count: int = 20
     reference_samples: int = 2000

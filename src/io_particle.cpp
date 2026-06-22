@@ -36,10 +36,10 @@ void write_svgd_metrics_csv(
     const std::filesystem::path& path,
     const std::vector<SvgdStepMetrics>& metrics) {
   std::ofstream out = open_out(path);
-  out << "step,time_sec,w1,bandwidth,nnz,total_pairs,nnz_ratio,build_ms,interactions_ms,svgd_ms\n";
+  out << "step,time_sec,w1,bandwidth,theta,nnz,total_pairs,nnz_ratio,build_ms,interactions_ms,svgd_ms\n";
   for (const SvgdStepMetrics& row : metrics) {
     out << row.step << "," << row.time_sec << "," << row.w1 << "," << row.bandwidth << ","
-        << row.nnz << "," << row.total_pairs << "," << row.nnz_ratio << ","
+        << row.theta << "," << row.nnz << "," << row.total_pairs << "," << row.nnz_ratio << ","
         << row.build_ms << "," << row.interactions_ms << "," << row.svgd_ms << "\n";
   }
 }

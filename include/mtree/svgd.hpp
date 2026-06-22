@@ -33,6 +33,8 @@ struct SvgdRunConfig {
   std::size_t max_steps_for_duration = 0;
   double step_size = 0.0;
   double theta = 1.0;
+  // Target sparsity (nnz_ratio) for adaptive theta. 0 disables adaptation.
+  double target_sparsity = 0.0;
   bool approximate = true;
   TreeKind tree_kind = TreeKind::kVPTree;
   InteractionMode interaction_mode = InteractionMode::kTree;
@@ -50,6 +52,7 @@ struct SvgdStepMetrics {
   double time_sec = 0.0;
   double w1 = 0.0;
   double bandwidth = 0.0;
+  double theta = 1.0;
   std::size_t nnz = 0;
   std::size_t total_pairs = 0;
   double nnz_ratio = 0.0;

@@ -168,6 +168,7 @@ int main(int argc, char** argv) {
     const std::size_t steps = static_cast<std::size_t>(get_or<int>(args, "steps", 200));
     const double step_size = get_or<double>(args, "step-size", 0.03);
     const double theta = get_or<double>(args, "theta", 1.0);
+    const double target_sparsity = get_or<double>(args, "target-sparsity", 0.0);
     const bool approximate = get_or<int>(args, "approximate", 1) != 0;
     const std::string tree_name = get_or<std::string>(args, "tree", "vptree");
     const std::string interaction_mode_name = get_or<std::string>(args, "interaction-mode", "tree");
@@ -252,6 +253,7 @@ int main(int argc, char** argv) {
     config.max_steps_for_duration = max_steps_for_duration;
     config.step_size = step_size;
     config.theta = theta;
+    config.target_sparsity = target_sparsity;
     config.approximate = approximate;
     config.tree_kind = tree_kind;
     config.interaction_mode = interaction_mode;

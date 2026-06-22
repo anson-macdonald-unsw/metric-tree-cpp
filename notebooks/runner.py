@@ -303,6 +303,8 @@ def run_svgd(config: SvgdRunConfig, options: RunOptions | None = None) -> RunRes
         str(config.step_size),
         "--theta",
         str(config.theta),
+        "--target-sparsity",
+        str(config.target_sparsity),
         "--approximate",
         "1" if config.approximate else "0",
         "--snapshot-count",

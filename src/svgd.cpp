@@ -154,6 +154,7 @@ SvgdResult run_svgd(const SvgdRunConfig& config, const TargetDistribution& targe
   std::vector<double> g(config.n * config.d, 0.0);
   std::vector<double> repulsive(config.n * config.d, 0.0);
 
+  double current_theta = config.theta;
   std::size_t step = 1;
   std::size_t next_time_target_idx =
       (!snapshot_time_targets.empty() && snapshot_time_targets.front() <= 0.0) ? 1 : 0;
@@ -186,7 +187,7 @@ SvgdResult run_svgd(const SvgdRunConfig& config, const TargetDistribution& targe
       build_t1 = std::chrono::steady_clock::now();
 
       const SparseInteractions interactions =
-          compute_hierarchical_interactions(*tree, config.theta, config.approximate, true);
+          compute_hierarchical_interactions(*tree, current_theta, config.approximate, true);
       interact_t1 = std::chrono::steady_clock::now();
 
       const auto& nodes = tree->nodes();
@@ -287,6 +288,7 @@ SvgdResult run_svgd(const SvgdRunConfig& config, const TargetDistribution& targe
         result.reference_samples,
         config.reference_sample_size);
     row.bandwidth = h;
+    row.theta = current_theta;
     row.nnz = nnz;
     row.total_pairs = total_pairs;
     row.nnz_ratio = row.total_pairs > 0
@@ -300,6 +302,17 @@ SvgdResult run_svgd(const SvgdRunConfig& config, const TargetDistribution& targe
         std::chrono::duration<double, std::milli>(svgd_t1 - svgd_t0).count();
 
     result.metrics.push_back(row);
+
+    // Adaptive theta: adjust theta so nnz_ratio converges to target_sparsity.
+    // Higher theta causes more tree recursion → HIGHER nnz_ratio, so:
+    //   nnz_ratio > target → decrease theta to prune more aggressively
+    //   nnz_ratio < target → increase theta to allow more interactions
+    if (config.target_sparsity > 0.0 && config.interaction_mode == InteractionMode::kTree
+        && row.nnz_ratio > 0.0) {
+      const double ratio = config.target_sparsity / row.nnz_ratio;
+      current_theta *= std::pow(ratio, 0.002);
+      current_theta = std::max(0.3, std::min(current_theta, 5.0));
+    }
 
     if (is_duration_budget) {
       while (next_time_target_idx < snapshot_time_targets.size()
